@@ -182,7 +182,7 @@ let ws, ctx, stream, node, source;
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  constructor() { super(); this.buf = new Float32Array(4096); this.n = 0; }
   process(inputs) {
     const ch = inputs[0][0];
     if (ch) for (let i = 0; i < ch.length; i++) {

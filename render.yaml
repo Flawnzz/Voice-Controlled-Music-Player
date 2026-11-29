@@ -8,6 +8,6 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.x   # full x.y.z of the Python your local venv uses
+    # envVars:
+    #   - key: PYTHON_VERSION
+    #     value: 3.12.8

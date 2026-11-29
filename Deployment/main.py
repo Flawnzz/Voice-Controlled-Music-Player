@@ -1,18 +1,10 @@
 import os
 import json
+import math
 import asyncio
-import tempfile
-
-# librosa (numba) menulis cache JIT di sebelah file package-nya.
-# Di serverless (Vercel) folder itu read-only, jadi arahkan ke folder
-# temp yang bisa ditulis. Harus di-set sebelum import librosa.
-os.environ.setdefault(
-    "NUMBA_CACHE_DIR",
-    os.path.join(tempfile.gettempdir(), "numba_cache")
-)
 
 import numpy as np
-import librosa
+from scipy.signal import resample_poly
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -57,8 +49,7 @@ COMMAND_COOLDOWN = 1.2
 # LOAD MODELS
 # ============================================================
 
-# {type: Recognizer}, mis. "gmm_hmm", "dtw_knn", "gmm", "svm"
-MODELS = load_models(MODELS_DIR)
+MODELS = load_neural_models(MODELS_DIR)
 MODELS.update(load_neural_models(MODELS_DIR))
 
 if MODELS:
@@ -227,17 +218,13 @@ def predict_command(audio, recognizer):
 # ============================================================
 
 def resample_audio(audio, original_sr):
-
     if original_sr == TARGET_SR:
         return audio
 
-    audio = librosa.resample(
-        audio,
-        orig_sr=original_sr,
-        target_sr=TARGET_SR
-    )
-
-    return audio.astype(np.float32)
+    gcd = math.gcd(int(original_sr), TARGET_SR)
+    up = TARGET_SR // gcd
+    down = int(original_sr) // gcd
+    return resample_poly(audio, up, down).astype(np.float32)
 
 
 # ============================================================

@@ -1,8 +1,5 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-
 fastapi
 uvicorn[standard]
 numpy
-librosa
-soundfile
-torch==2.14.1+cpu
+scipy
+onnxruntime
