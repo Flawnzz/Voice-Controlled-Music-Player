@@ -196,12 +196,19 @@ registerProcessor("tap", Tap);`;
 
 async function startMic() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+      channelCount: { ideal: 1 },
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+      }
+    });
   } catch (e) {
     $("status").textContent = "Microphone permission denied";
     return;
   }
-  ctx = new AudioContext();
+  ctx = new AudioContext({ sampleRate: 16000 });
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" })));
   source = ctx.createMediaStreamSource(stream);
   node = new AudioWorkletNode(ctx, "tap");

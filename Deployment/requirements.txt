@@ -1,3 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 fastapi
 uvicorn[standard]
 numpy
@@ -5,6 +7,10 @@ librosa
 soundfile
 scipy
 joblib
+# Neural models (DS-CNN, BC-ResNet). Use the version you trained with, with +cpu.
+# Check it with: python -c "import torch; print(torch.__version__)"
+# and replace the +cu132 suffix with +cpu (it must exist on the CPU index).
+torch==X.Y.Z+cpu
 # Pinned to the versions the models in Models/ were trained with:
 # the .pkl files can fail to load on a different version.
 scikit-learn==1.9.1
