@@ -124,7 +124,7 @@ function load(i) {
 function play() { if (songs.length) audio.play().catch(e => log("Playback blocked: " + e.message)); }
 function pause() { audio.pause(); }
 function next() { load(index + 1); play(); }
-function prev() { audio.currentTime > 3 ? (audio.currentTime = 0) : (load(index - 1), play()); }
+function prev() { load(index - 1); play(); }
 
 $("playBtn").onclick = () => audio.paused ? play() : pause();
 $("nextBtn").onclick = next;
