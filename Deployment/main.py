@@ -18,10 +18,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from classical import load_models
-from classical import load_models
 from neural import load_neural_models
-
 # ============================================================
 # CONFIGURATION
 # ============================================================

@@ -195,8 +195,8 @@ ARCHITECTURES = {
 
 # file name (without .pkl) -> name shown in the UI
 CHECKPOINTS = {
-    "dscnn": "DS-CNN (MFCC)",
     "bcresnet": "BC-ResNet (log-mel)",
+    "dscnn": "DS-CNN (MFCC)",
 }
 
 
