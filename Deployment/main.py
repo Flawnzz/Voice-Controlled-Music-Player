@@ -19,7 +19,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from classical import load_models
-
+from classical import load_models
+from neural import load_neural_models
 
 # ============================================================
 # CONFIGURATION
@@ -61,6 +62,7 @@ COMMAND_COOLDOWN = 1.2
 
 # {type: Recognizer}, mis. "gmm_hmm", "dtw_knn", "gmm", "svm"
 MODELS = load_models(MODELS_DIR)
+MODELS.update(load_neural_models(MODELS_DIR))
 
 if MODELS:
     print(

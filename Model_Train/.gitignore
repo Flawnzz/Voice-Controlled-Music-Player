@@ -1,0 +1,7 @@
+venv
+.venv
+
+data
+data\dataset
+.data
+.data\dataset

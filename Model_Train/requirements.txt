@@ -1,0 +1,9 @@
+# PyTorch: install separately for your OS/GPU -> https://pytorch.org/get-started/locally/
+numpy
+pandas
+scikit-learn
+librosa
+soundfile
+matplotlib
+seaborn
+jupyter
