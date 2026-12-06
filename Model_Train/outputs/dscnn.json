@@ -1,0 +1,19 @@
+{
+  "class_names": [
+    "Play",
+    "Pause",
+    "Next_track",
+    "Previous_track",
+    "Unknown"
+  ],
+  "conf_threshold": 0.6,
+  "preprocessing": {
+    "feature_type": "mfcc",
+    "sample_rate": 16000,
+    "duration": 1.0,
+    "n_mfcc": 40,
+    "n_fft": 512,
+    "hop_length": 160,
+    "win_length": 400
+  }
+}

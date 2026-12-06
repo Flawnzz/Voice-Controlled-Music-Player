@@ -12,6 +12,7 @@ import onnxruntime as ort
 CHECKPOINTS = {
     "bcresnet": "BC-ResNet (log-mel)",
     "dscnn": "DS-CNN (MFCC)",
+    "tcresnet": "TC-ResNet8 (log-mel)",
 }
 
 
