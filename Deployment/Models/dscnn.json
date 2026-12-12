@@ -6,14 +6,22 @@
     "Previous_track",
     "Unknown"
   ],
-  "conf_threshold": 0.6,
+  "conf_threshold": 0.65,
+  "per_class_thresholds": {
+    "Play": 0.8,
+    "Pause": 0.65,
+    "Next_track": 0.65,
+    "Previous_track": 0.65
+  },
   "preprocessing": {
     "feature_type": "mfcc",
     "sample_rate": 16000,
-    "duration": 1.0,
+    "duration": 1.5,
     "n_mfcc": 40,
     "n_fft": 512,
     "hop_length": 160,
-    "win_length": 400
+    "win_length": 400,
+    "rms_gate": 0.01,
+    "max_gain": 8.0
   }
 }
