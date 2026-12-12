@@ -16,7 +16,6 @@ from neural import load_neural_models
 # ============================================================
 # CONFIGURATION
 # ============================================================
-# Semua folder relatif terhadap file ini, bukan working directory.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -40,10 +39,10 @@ MODELS_DIR = os.environ.get("MODELS_DIR") or find_dir("Models", "models")
 TARGET_SR = 16000
 DURATION = 1.5
 WINDOW_SIZE = int(TARGET_SR * DURATION)   # 24.000 sampel (1.5 detik)
-HOP_SIZE = 2000                           # 125 ms (diperkecil dari 250 ms)
+HOP_SIZE = 2000                           # 125 ms
 COMMAND_COOLDOWN = 1.0                    # Cooldown 1.0 detik setelah trigger
 
-# Normalisasi aman (RMS Gate + Gain Cap) agar noise pelan tidak dikuatkan
+# Normalisasi aman (RMS Gate + Gain Cap)
 RMS_GATE = 0.01
 MAX_GAIN = 8.0
 
@@ -120,7 +119,6 @@ class CommandSmoother:
     def update(self, command: str, confidence: float, thresholds: dict | None = None) -> str | None:
         now = time.monotonic()
 
-        # Abaikan selama cooldown atau jika kelas Unknown
         if command == "Unknown" or (now - self.last_trigger_time) < self.cooldown:
             self.reset()
             return None
@@ -156,7 +154,6 @@ if MODELS:
         ", ".join(m.display_name for m in MODELS.values()),
     )
 
-    # Warm-up sekali saat startup agar inferensi pertama cepat
     warmup_audio = np.random.default_rng(0).uniform(
         -0.1, 0.1, WINDOW_SIZE
     ).astype(np.float32)
@@ -177,13 +174,11 @@ DEFAULT_MODEL = next(iter(MODELS), None)
 # ============================================================
 app = FastAPI(title="Real-Time Speech Command Recognition")
 
-# Static frontend
 if os.path.isdir(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 else:
     print(f"Warning: static folder not found: {STATIC_DIR}")
 
-# Music files (tidak crash bila folder musik tidak ada)
 if os.path.isdir(MUSIC_DIR):
     app.mount("/music", StaticFiles(directory=MUSIC_DIR), name="music")
 else:
@@ -243,103 +238,140 @@ async def get_models():
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
+    print("WebSocket client connected.")
 
-    if not MODELS or DEFAULT_MODEL is None:
-        await websocket.send_json({"error": "No models loaded on server."})
-        await websocket.close()
-        return
-
-    active_model_key = DEFAULT_MODEL
-    client_sr = TARGET_SR
-    audio_buffer = np.zeros(WINDOW_SIZE, dtype=np.float32)
-    samples_since_hop = 0
+    audio_buffer = np.zeros(0, dtype=np.float32)
+    input_sample_rate = None
+    samples_since_prediction = 0
+    model_key = DEFAULT_MODEL
     smoother = CommandSmoother()
+
+    async def select_model(key):
+        nonlocal model_key
+        if key not in MODELS:
+            await websocket.send_json({
+                "type": "error",
+                "message": f"Unknown model: {key}",
+            })
+            return False
+
+        model_key = key
+        smoother.reset()
+        print("Model selected:", key)
+        return True
 
     try:
         while True:
             message = await websocket.receive()
 
             if message["type"] == "websocket.disconnect":
-                break
+                raise WebSocketDisconnect(message.get("code", 1000))
 
-            # Pesan teks JSON (konfigurasi sample_rate / ganti model)
-            if message.get("text") is not None:
+            # ------------------------------------------------
+            # CONFIG / SET_MODEL MESSAGE
+            # ------------------------------------------------
+            if message.get("text"):
                 try:
                     data = json.loads(message["text"])
                 except json.JSONDecodeError:
                     continue
 
-                if "sample_rate" in data and data["sample_rate"]:
-                    client_sr = int(data["sample_rate"])
+                msg_type = data.get("type")
 
-                requested_model = data.get("model")
-                if requested_model and requested_model in MODELS:
-                    active_model_key = requested_model
-                    smoother.reset()
-                    await websocket.send_json(
-                        {
-                            "type": "model_changed",
-                            "model": active_model_key,
-                            "name": MODELS[active_model_key].display_name,
-                        }
-                    )
-                continue
+                if msg_type == "config":
+                    input_sample_rate = int(data.get("sample_rate", TARGET_SR))
+                    print("Input sample rate:", input_sample_rate)
 
-            # Pesan biner Float32Array audio dari browser AudioWorklet
-            raw_bytes = message.get("bytes")
-            if not raw_bytes:
-                continue
+                    if data.get("model"):
+                        await select_model(data["model"])
 
-            chunk = np.frombuffer(raw_bytes, dtype=np.float32)
-            if chunk.size == 0:
-                continue
+                    if model_key is None:
+                        await websocket.send_json({
+                            "type": "error",
+                            "message": "No models available on the server",
+                        })
+                        continue
 
-            if client_sr != TARGET_SR:
-                chunk = resample_audio(chunk, client_sr)
+                    await websocket.send_json({
+                        "type": "status",
+                        "message": "Microphone connected",
+                        "model": model_key,
+                    })
 
-            # Geser rolling buffer 1.5 detik
-            n = len(chunk)
-            if n >= WINDOW_SIZE:
-                audio_buffer = chunk[-WINDOW_SIZE:].copy()
-            else:
-                audio_buffer = np.roll(audio_buffer, -n)
-                audio_buffer[-n:] = chunk
+                elif msg_type == "set_model":
+                    if await select_model(data.get("model")):
+                        await websocket.send_json({
+                            "type": "status",
+                            "message": "Model switched",
+                            "model": model_key,
+                        })
 
-            samples_since_hop += n
+            # ------------------------------------------------
+            # AUDIO DATA
+            # ------------------------------------------------
+            elif message.get("bytes"):
+                audio_chunk = np.frombuffer(message["bytes"], dtype=np.float32).copy()
+                if len(audio_chunk) == 0:
+                    continue
 
-            # Jalankan inferensi setiap HOP_SIZE (125 ms)
-            if samples_since_hop < HOP_SIZE:
-                continue
-            samples_since_hop = 0
+                if input_sample_rate is None:
+                    input_sample_rate = TARGET_SR
 
-            window = preprocess_audio(audio_buffer)
-            recognizer = MODELS[active_model_key]
+                audio_chunk = resample_audio(audio_chunk, input_sample_rate)
+                audio_buffer = np.concatenate((audio_buffer, audio_chunk))
 
-            probs = await asyncio.to_thread(recognizer.predict_proba, window)
-            probs = np.asarray(probs, dtype=np.float32)
+                if len(audio_buffer) > WINDOW_SIZE * 2:
+                    audio_buffer = audio_buffer[-WINDOW_SIZE * 2:]
 
-            best_idx = int(np.argmax(probs))
-            best_cmd = recognizer.class_names[best_idx]
-            best_conf = float(probs[best_idx])
+                samples_since_prediction += len(audio_chunk)
 
-            # Gunakan per-class threshold dari metadata model jika ada, fallback ke CLASS_THRESHOLDS
-            model_thresholds = getattr(recognizer, "per_class_thresholds", None) or CLASS_THRESHOLDS
-            triggered_cmd = smoother.update(best_cmd, best_conf, thresholds=model_thresholds)
+                if (
+                    model_key is not None
+                    and len(audio_buffer) >= WINDOW_SIZE
+                    and samples_since_prediction >= HOP_SIZE
+                ):
+                    samples_since_prediction = 0
+                    current_audio = audio_buffer[-WINDOW_SIZE:]
 
-            if triggered_cmd is not None:
-                await websocket.send_json(
-                    {
-                        "command": triggered_cmd,
+                    # Silence gate (sesuai RMS_GATE)
+                    rms = float(np.sqrt(np.mean(current_audio ** 2) + 1e-10))
+                    if rms < RMS_GATE:
+                        smoother.reset()
+                        await websocket.send_json({
+                            "type": "prediction",
+                            "command": None,
+                            "confidence": 0,
+                            "status": "silence",
+                        })
+                        continue
+
+                    window = preprocess_audio(current_audio)
+                    recognizer = MODELS[model_key]
+
+                    probs = await asyncio.to_thread(recognizer.predict_proba, window)
+                    probs = np.asarray(probs, dtype=np.float32)
+
+                    best_idx = int(np.argmax(probs))
+                    best_cmd = recognizer.class_names[best_idx]
+                    best_conf = float(probs[best_idx])
+
+                    model_thresholds = getattr(recognizer, "per_class_thresholds", None) or CLASS_THRESHOLDS
+                    triggered_cmd = smoother.update(best_cmd, best_conf, thresholds=model_thresholds)
+
+                    await websocket.send_json({
+                        "type": "prediction",
+                        "command": best_cmd,
                         "confidence": round(best_conf, 4),
-                        "model": active_model_key,
-                        "probabilities": {
-                            name: round(float(p), 4)
-                            for name, p in zip(recognizer.class_names, probs)
-                        },
-                    }
-                )
+                        "accepted": triggered_cmd is not None,
+                        "model": model_key,
+                        "status": "prediction",
+                    })
 
     except WebSocketDisconnect:
-        pass
+        print("WebSocket client disconnected.")
     except Exception as e:
-        print(f"WebSocket error: {e}")
+        print("WebSocket error:", e)
+        try:
+            await websocket.close()
+        except Exception:
+            pass
